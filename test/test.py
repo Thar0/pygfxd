@@ -3,7 +3,6 @@
 from pathlib import Path
 from dataclasses import dataclass
 
-
 DIR = Path(__file__).parent
 
 
@@ -93,7 +92,7 @@ class TestInputOutput(unittest.TestCase):
     """Test gfxd_input_ and gfxd_output_"""
 
     def setUp(self):
-        self.data: list[Sym, memoryview, str] = []
+        self.data: list[tuple[Sym, bytes, str]] = []
         for sym in TEST_DATA.syms:
             data = bytes(TEST_DATA.data[sym.offset :][: sym.size])
             expected = {
@@ -286,7 +285,7 @@ class TestInputOutput(unittest.TestCase):
 
 class TestArgumentCallback(unittest.TestCase):
     def setUp(self):
-        self.data: list[Sym, memoryview] = []
+        self.data: list[tuple[Sym, bytes]] = []
         for sym in TEST_DATA.syms:
             data = bytes(TEST_DATA.data[sym.offset :][: sym.size])
             self.data.append((sym, data))
@@ -311,7 +310,7 @@ class TestArgumentCallback(unittest.TestCase):
                 # TODO make a dlist that would trigger more callbacks and add them here
                 gfxd_vtx_callback(make_callback("vtx"))
                 gfxd_vtx_callback(None)
-                gfxd_vtx_callback(None) # not a typo: test nulling twice
+                gfxd_vtx_callback(None)  # not a typo: test nulling twice
 
                 gfxd_execute()
 
@@ -348,7 +347,7 @@ class TestArgumentCallback(unittest.TestCase):
 
 class TestMacroInfo(unittest.TestCase):
     def setUp(self):
-        self.data: list[Sym, memoryview] = []
+        self.data: list[tuple[Sym, bytes]] = []
         for sym in TEST_DATA.syms:
             data = bytes(TEST_DATA.data[sym.offset :][: sym.size])
             self.data.append((sym, data))
@@ -381,6 +380,35 @@ class TestMacroInfo(unittest.TestCase):
                 gfxd_execute()
 
                 self.assertEqual(packets_names, expected)
+
+    def test_gfxd_macro_id_enum(self):
+        for sym, data in self.data:
+            expected = {
+                "emptyDList": [pygfxd.GfxdMacroId.SPEndDisplayList],
+                "oneTriDList": [
+                    pygfxd.GfxdMacroId.SPVertex,
+                    pygfxd.GfxdMacroId.SP1Triangle,
+                    pygfxd.GfxdMacroId.SPEndDisplayList,
+                ],
+                "setLights1DList": [pygfxd.GfxdMacroId.SPSetLights1],
+            }[sym.name]
+            with self.subTest(sym):
+                gfxd_input_buffer(data)
+
+                gfxd_target(gfxd_f3dex2)
+                gfxd_endian(GfxdEndian.big, 4)
+
+                macro_ids = []
+
+                def macro_fn():
+                    macro_ids.append(pygfxd.gfxd_macro_id())
+                    return 0
+
+                gfxd_macro_fn(macro_fn)
+
+                gfxd_execute()
+
+                self.assertEqual(macro_ids, expected)
 
 
 class TestMisc(unittest.TestCase):
